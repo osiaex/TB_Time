@@ -2,6 +2,26 @@
 
 本仓库整理了 TaSRM 在淘宝用户行为数据上的复现、增量多时间尺度规则、共同观察窗口、时间置信度过滤及安全后件剪枝实验。
 
+## TaSRM 六项基础复现
+
+仓库包含论文图 3 至图 8 对应的六项基础实验，并比较四种实现模式：
+
+- V0 为通用 RuleGrowth 式对照。
+- V1 增加 UTP。
+- V2 增加 UIP 与 URP。
+- V3 增加 UEIP 和 CountMap。
+
+| 论文图 | 复现实验 |
+| --- | --- |
+| 图 3 | 不同最小支持度下的运行时间 |
+| 图 4 | 左右扩展函数调用次数 |
+| 图 5 | Java 堆峰值 |
+| 图 6 | 双侧目标查询随用户规模变化 |
+| 图 7 | 仅限制前件的目标查询 |
+| 图 8 | 仅限制后件的目标查询 |
+
+六项实验的完整配置、结果解释和重跑命令见 [experiments/README.md](experiments/README.md)。四个版本的逐配置规则输出全部保存在 `experiments/results/`，并通过完整规则行比较和小库穷举检查。
+
 ## 当前结论
 
 传统 TaSRM 只给出规则的最终支持度和置信度。本实验为每条规则增加 6、24、48、72 小时置信度曲线，并在搜索节点中增量维护前件与后件完成位置。
@@ -23,6 +43,8 @@
 
 - `experiments/src/TaSRM_V3.java` 包含时间投影、状态复用、搜索重排与安全剪枝。
 - `experiments/src/RunTemporal.java` 是时间实验入口。
+- `experiments/benchmark.py`、`query_thresholds.py` 和 `plot.py` 复现图 3 至图 8。
+- `experiments/check.py` 和 `check_projection.py` 验证六项基础实验的规则完整性。
 - `experiments/check_temporal.py` 使用穷举、冲突反例和随机数据库验证正确性。
 - `experiments/temporal_100_rule_experiment.py` 自动生成两类目时间投影并复现 100 条规则实验。
 - `experiments/results/` 保存精选汇总、逐次测量、规则文本和图表。
@@ -74,6 +96,8 @@ python temporal_100_rule_experiment.py
 - [16 次交替运行记录](experiments/results/temporal-100-rule-runs.csv)
 - [固定 100 条规则样本](experiments/results/temporal-100-rule-sample.txt)
 - [24 小时过滤结果](experiments/results/temporal-100-rules-24h-filtered.txt)
+- [六项基础复现指标](experiments/results/metrics.csv)
+- [图 7、图 8 支持度补测](experiments/results/query_thresholds.csv)
 - [市场时钟诊断](experiments/results/market_clock_report.md)
 
 ## 上游说明
