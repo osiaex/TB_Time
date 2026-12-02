@@ -1,0 +1,12 @@
+/data/
+/TaSRM/
+/experiments/work/
+**/__pycache__/
+*.class
+*.py[cod]
+*.log
+~$*
+*.pptx
+*.pdf
+.idea/
+.vscode/

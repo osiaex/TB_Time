@@ -1,0 +1,118 @@
+diff --git a/code/Sequence.java b/code/Sequence.java
+index 7ead19b..00410ba 100644
+--- a/code/Sequence.java
++++ b/code/Sequence.java
+@@ -12,6 +12,9 @@ public class Sequence {
+ 	 * where an itemset is a list of integers
+ 	 */
+ 	private final List<List<Integer>> itemsets = new ArrayList<List<Integer>>();
++	/** Timestamp in seconds for each itemset, or -1 for legacy untimed input. */
++	private final List<Integer> timestamps = new ArrayList<Integer>();
++	private boolean hasExplicitTimestamps = false;
+ 	/** sequence id */
+ 	private int id; 
+ 
+@@ -29,6 +32,14 @@ public class Sequence {
+ 	 */
+ 	public void addItemset(List<Integer> itemset) {
+ 		itemsets.add(itemset);
++		timestamps.add(-1);
++	}
++
++	/** Add an itemset carrying its original timestamp in seconds. */
++	public void addItemset(List<Integer> itemset, int timestamp) {
++		itemsets.add(itemset);
++		timestamps.add(timestamp);
++		hasExplicitTimestamps = true;
+ 	}
+ 
+ 	/**
+@@ -73,6 +84,14 @@ public class Sequence {
+ 		return itemsets;
+ 	}
+ 
++	public int getTimestamp(int index) {
++		return timestamps.get(index);
++	}
++
++	public boolean hasExplicitTimestamps() {
++		return hasExplicitTimestamps;
++	}
++
+ 	/**
+ 	 * Get the itemset at a given position in this sequence.
+ 	 * @param index the position
+@@ -101,12 +120,14 @@ public class Sequence {
+ 		// create a new sequence
+ 		Sequence sequence = new Sequence(getId());
+ 		// for each  itemset in the original sequence
+-		for(List<Integer> itemset : itemsets){
++		for(int index = 0; index < itemsets.size(); index++){
++			List<Integer> itemset = itemsets.get(index);
+ 			// call a method to copy this itemset
+ 			List<Integer> newItemset = cloneItemsetMinusItems(itemset, mapSequenceID, relativeMinSup);
+ 			// add the copy to the new sequence
+ 			if(newItemset.size() !=0){ 
+-				sequence.addItemset(newItemset);
++				if(hasExplicitTimestamps) sequence.addItemset(newItemset, timestamps.get(index));
++				else sequence.addItemset(newItemset);
+ 			} 
+ 		}
+ 		return sequence; // return the new sequence
+@@ -123,12 +144,14 @@ public class Sequence {
+ 		// create a new sequence
+ 		Sequence sequence = new Sequence(getId());
+ 		// for each  itemset in the original sequence
+-		for(List<Integer> itemset : itemsets){
++		for(int index = 0; index < itemsets.size(); index++){
++			List<Integer> itemset = itemsets.get(index);
+ 			// call a method to copy this itemset
+ 			List<Integer> newItemset = cloneItemsetMinusItems(relativeMinSup, itemset, mapSequenceID);
+ 			// add the copy to the new sequence
+ 			if(newItemset.size() !=0){ 
+-				sequence.addItemset(newItemset);
++				if(hasExplicitTimestamps) sequence.addItemset(newItemset, timestamps.get(index));
++				else sequence.addItemset(newItemset);
+ 			} 
+ 		}
+ 		return sequence; // return the new sequence
+@@ -180,8 +203,8 @@ public class Sequence {
+ 
+ 	
+ 	public void remove(int i) {
+-		// TODO Auto-generated method stub
+ 		this.itemsets.remove(i);
++		this.timestamps.remove(i);
+ 	} 
+ 
+ }
+diff --git a/code/SequenceDatabase.java b/code/SequenceDatabase.java
+index 829321f..add50d1 100644
+--- a/code/SequenceDatabase.java
++++ b/code/SequenceDatabase.java
+@@ -62,20 +62,23 @@ public class SequenceDatabase {
+ 		// create a list of strings for the first itemset.
+ 		
+ 		List<Integer> itemset = new ArrayList<Integer>();
++		Integer timestamp = null;
+ 		// for each token in this line
+ 		for (String token : tokens) {
+ 			// if the token start with "<", it indicates a timestamp. 
+ 			// We just ignore it because algorithms that use this class
+ 			// don't need it.
+ 			if (token.codePointAt(0) == '<') { 
+-				// we ignore
++				timestamp = Integer.valueOf(token.substring(1, token.length() - 1));
+ 			} 
+ 			// if the token is -1, it means that we reached the end of an itemset.
+ 			else if (token.equals("-1")) { 
+ 				// add the current itemset to the sequence
+-				sequence.addItemset(itemset);
++				if(timestamp == null) sequence.addItemset(itemset);
++				else sequence.addItemset(itemset, timestamp);
+ 				// create a new itemset
+ 				itemset = new ArrayList<Integer>();
++				timestamp = null;
+ 			} 
+ 			// if the token is -2, it means that we reached the end of 
+ 			// the sequence.
