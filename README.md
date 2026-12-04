@@ -1,6 +1,6 @@
 # 时间感知 TaSRM 在淘宝用户行为数据上的实验
 
-本仓库整理了 TaSRM 在淘宝用户行为数据上的复现、增量多时间尺度规则、共同观察窗口、时间置信度过滤及安全后件剪枝实验。
+本仓库整理了 TaSRM 在淘宝用户行为数据上的复现、增量多时间尺度规则、共同观察窗口、时间置信度过滤、安全后件剪枝，以及可靠性约束的可行动帕累托规则实验。
 
 ## TaSRM 六项基础复现
 
@@ -34,10 +34,14 @@
 | --- | ---: | ---: |
 | 全部候选规则 | 104 | 37 |
 | 搜索扩展次数 | 373 | 166 |
-| 8 次运行的耗时中位数 | 0.2095 秒 | 0.1585 秒 |
-| 8 次运行的堆峰值中位数 | 22.59 MiB | 20.71 MiB |
+| 8 次运行的耗时中位数 | 0.2195 秒 | 0.1660 秒 |
+| 8 次运行的堆峰值中位数 | 22.59 MiB | 20.69 MiB |
 
 过滤运行安全剪掉 129 个后件分支。输出规则集合与对 104 条候选规则进行事后过滤完全一致。
+
+新增的可行动帕累托模式固定预测后件，并同时最大化覆盖率、1–24 小时可行动置信度和保守提前量，最小化前件长度。最低可行动命中数用于排除小样本假前沿；实用差异阈值用于忽略没有业务意义的微小数值变化。
+
+购买 A 实验从 9 条候选中得到 3 条可靠规则和 2 条实用前沿规则。算法内置前沿与独立 Python 重算完全一致，安全可靠性上界将左扩展次数从 41 降到 25，剪掉 16 个分支。由于候选集很小，当前中位耗时从 0.166 秒升至 0.178 秒，因此只证明搜索量下降，不宣称运行时间改善。
 
 ## 仓库内容
 
@@ -47,6 +51,8 @@
 - `experiments/check.py` 和 `check_projection.py` 验证六项基础实验的规则完整性。
 - `experiments/check_temporal.py` 使用穷举、冲突反例和随机数据库验证正确性。
 - `experiments/temporal_100_rule_experiment.py` 自动生成两类目时间投影并复现 100 条规则实验。
+- `experiments/pareto_integrated_experiment.py` 验证并交替测量算法内置的可行动帕累托搜索。
+- `experiments/pareto_actionability_pilot.py` 独立重算时间与帕累托指标。
 - `experiments/results/` 保存精选汇总、逐次测量、规则文本和图表。
 - `patches/timestamp-support.patch` 为上游 Sequence 与 SequenceDatabase 增加时间戳支持。
 
@@ -88,6 +94,7 @@ $deps = Get-ChildItem ../TaSRM/code/*.java -Exclude MainTest.java,TaSRM.java
 python check.py
 python check_temporal.py
 python temporal_100_rule_experiment.py
+python pareto_integrated_experiment.py
 ```
 
 ## 主要结果
@@ -99,6 +106,8 @@ python temporal_100_rule_experiment.py
 - [六项基础复现指标](experiments/results/metrics.csv)
 - [图 7、图 8 支持度补测](experiments/results/query_thresholds.csv)
 - [市场时钟诊断](experiments/results/market_clock_report.md)
+- [可行动帕累托报告](experiments/results/pareto-actionability-report.md)
+- [帕累托搜索汇总](experiments/results/pareto-integrated-summary.csv)
 
 ## 上游说明
 

@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
+import java.util.Collections;
 
 /**
  * TaSRM: Targeted sequential rule mining
@@ -80,6 +81,9 @@ public class TaSRM_V3 {
     	// expand count
     	double expandCount = 0;
 	long temporalPrunedBranches = 0;
+	long paretoFeasibilityPrunedBranches = 0;
+	long paretoDominatedCandidates = 0;
+	long paretoEvaluatedCandidates = 0;
     
     	// strategy
     	int version = 3;
@@ -92,6 +96,15 @@ public class TaSRM_V3 {
 	private int temporalObservationEndSeconds = -1;
 	private int temporalConstraintIndex = -1;
 	private double temporalMinConfidence = -1d;
+	private boolean actionableParetoEnabled = false;
+	private int paretoMinLeadSeconds;
+	private int paretoHorizonIndex = -1;
+	private int paretoMinActionableHits;
+	private int paretoMinDenominator;
+	private double paretoEpsilonCoverage;
+	private double paretoEpsilonConfidence;
+	private double paretoEpsilonLeadHours;
+	private final List<ParetoCandidate> paretoCandidates = new ArrayList<>();
 
 	/** Ordered occurrences packed as (sequence index, original itemset position). */
 	private static final class TemporalPostings {
@@ -109,6 +122,18 @@ public class TaSRM_V3 {
 			if(index < 0) index = -index - 1;
 			return index < size && (int)(positions[index] >>> 32) == sequence
 					? (int) positions[index] : -1;
+		}
+
+		boolean hasAtOrAfterTimestamp(int sequence, int position, int minimumTimestamp,
+				int[] timestamps) {
+			long key = pack(sequence, position);
+			int index = Arrays.binarySearch(positions, 0, size, key);
+			if(index < 0) index = -index - 1;
+			while(index < size && (int)(positions[index] >>> 32) == sequence) {
+				int eventPosition = (int) positions[index++];
+				if(timestamps[eventPosition] >= minimumTimestamp) return true;
+			}
+			return false;
 		}
 	}
 
@@ -151,6 +176,7 @@ public class TaSRM_V3 {
 		int[] completions;
 		int size;
 		TemporalProfile cachedProfile;
+		Integer cachedPotentialActionable;
 
 		TemporalProjection(TemporalProjection parent, int addedItem, int[] consequent,
 				boolean extendsLeft) {
@@ -241,6 +267,53 @@ public class TaSRM_V3 {
 			cachedProfile = new TemporalProfile(size, supports);
 			return cachedProfile;
 		}
+
+		ActionabilityProfile actionability(int minimumLeadSeconds, int horizonSeconds) {
+			materialize();
+			List<Integer> delays = new ArrayList<>();
+			for(int i = 0; i < size; i++) {
+				if(completions[i] < 0) continue;
+				int[] times = temporalIndex.timestamps[(int)(anchors[i] >>> 32)];
+				int delay = times[completions[i]] - times[(int) anchors[i]];
+				if(delay >= minimumLeadSeconds && delay <= horizonSeconds) delays.add(delay);
+			}
+			Collections.sort(delays);
+			double q25 = 0d;
+			if(!delays.isEmpty()) {
+				double position = 0.25d * (delays.size() - 1);
+				int lower = (int)Math.floor(position);
+				int upper = (int)Math.ceil(position);
+				double fraction = position - lower;
+				q25 = delays.get(lower) * (1d - fraction) + delays.get(upper) * fraction;
+			}
+			return new ActionabilityProfile(size, delays.size(), q25 / 3600d);
+		}
+
+		/** Safe upper bound for reliable descendants when the consequent is fixed. */
+		int potentialActionableCount(int minimumLeadSeconds) {
+			if(cachedPotentialActionable != null) return cachedPotentialActionable;
+			materialize();
+			int count = 0;
+			for(int i = 0; i < size; i++) {
+				int sid = (int)(anchors[i] >>> 32);
+				int anchor = (int)anchors[i];
+				int[] times = temporalIndex.timestamps[sid];
+				boolean allPresent = true;
+				boolean oneLate = false;
+				for(int item : consequent) {
+					TemporalPostings postings = temporalIndex.postings.get(item);
+					if(postings == null || postings.firstAtOrAfter(sid, anchor + 1) < 0) {
+						allPresent = false;
+						break;
+					}
+					if(postings.hasAtOrAfterTimestamp(sid, anchor + 1,
+							times[anchor] + minimumLeadSeconds, times)) oneLate = true;
+				}
+				if(allPresent && oneLate) count++;
+			}
+			cachedPotentialActionable = count;
+			return count;
+		}
 	}
 
 	private static class TemporalProfile {
@@ -254,6 +327,35 @@ public class TaSRM_V3 {
 
 		double confidence(int index) {
 			return denominator == 0 ? 0d : ((double) supports[index]) / denominator;
+		}
+	}
+
+	private static final class ActionabilityProfile {
+		final int denominator;
+		final int hits;
+		final double leadQ25Hours;
+
+		ActionabilityProfile(int denominator, int hits, double leadQ25Hours) {
+			this.denominator = denominator;
+			this.hits = hits;
+			this.leadQ25Hours = leadQ25Hours;
+		}
+	}
+
+	private static final class ParetoCandidate {
+		final String line;
+		final double coverage;
+		final double actionableConfidence;
+		final double leadQ25Hours;
+		final int complexity;
+
+		ParetoCandidate(String line, double coverage, double actionableConfidence,
+				double leadQ25Hours, int complexity) {
+			this.line = line;
+			this.coverage = coverage;
+			this.actionableConfidence = actionableConfidence;
+			this.leadQ25Hours = leadQ25Hours;
+			this.complexity = complexity;
 		}
 	}
 
@@ -293,6 +395,29 @@ public class TaSRM_V3 {
 		this.temporalMinConfidence = minConfidence;
 	}
 
+	/** Enable reliable practical-Pareto output for one fixed consequent. */
+	public void configureActionablePareto(int minimumLeadSeconds, int horizonSeconds,
+			int minimumActionableHits, int minimumDenominator, double epsilonCoverage,
+			double epsilonConfidence, double epsilonLeadHours) {
+		if(temporalHorizonsSeconds == null) {
+			throw new IllegalStateException("Configure temporal horizons first");
+		}
+		int index = Arrays.binarySearch(temporalHorizonsSeconds, horizonSeconds);
+		if(index < 0) throw new IllegalArgumentException("Pareto horizon is not configured");
+		if(minimumLeadSeconds < 0 || minimumLeadSeconds >= horizonSeconds ||
+				minimumActionableHits < 1 || minimumDenominator < 1) {
+			throw new IllegalArgumentException("Invalid actionable Pareto thresholds");
+		}
+		actionableParetoEnabled = true;
+		paretoMinLeadSeconds = minimumLeadSeconds;
+		paretoHorizonIndex = index;
+		paretoMinActionableHits = minimumActionableHits;
+		paretoMinDenominator = minimumDenominator;
+		paretoEpsilonCoverage = epsilonCoverage;
+		paretoEpsilonConfidence = epsilonConfidence;
+		paretoEpsilonLeadHours = epsilonLeadHours;
+	}
+
 
 	/**
 	 * The main method to run the algorithm
@@ -330,6 +455,10 @@ public class TaSRM_V3 {
 		validCount = 0;
 		expandCount = 0;
 		temporalPrunedBranches = 0;
+		paretoFeasibilityPrunedBranches = 0;
+		paretoDominatedCandidates = 0;
+		paretoEvaluatedCandidates = 0;
+		paretoCandidates.clear();
 		// save query rule
 		this.requiredLeft = xQuery;
         this.requiredRight = yQuery;
@@ -337,6 +466,12 @@ public class TaSRM_V3 {
         UEIP = version >= 3;
         this.XQuery = xQuery;
 		this.YQuery = yQuery;
+		if(actionableParetoEnabled) {
+			if(yQuery.isEmpty()) throw new IllegalArgumentException(
+					"Actionable Pareto mode requires a fixed nonempty consequent query");
+			if(maxConsequentSize != yQuery.size()) throw new IllegalArgumentException(
+					"Actionable Pareto mode requires max consequent size equal to the query size");
+		}
 		
 		// print
 		System.out.print("Query rule: ");
@@ -630,6 +765,7 @@ public class TaSRM_V3 {
 	}
 
     private void finishRun() throws IOException {
+		if(actionableParetoEnabled) writeParetoFrontier();
         // save end time
 		MemoryLogger.getInstance().checkMemory();
         timeEnd = System.currentTimeMillis(); 
@@ -640,6 +776,39 @@ public class TaSRM_V3 {
 		// after the algorithm ends, we don't need a reference to the database anymore.
 		database = null;
 		temporalIndex = null;
+	}
+
+	private boolean practicallyDominates(ParetoCandidate left, ParetoCandidate right) {
+		boolean noWorse = left.coverage >= right.coverage - paretoEpsilonCoverage &&
+				left.actionableConfidence >= right.actionableConfidence - paretoEpsilonConfidence &&
+				left.leadQ25Hours >= right.leadQ25Hours - paretoEpsilonLeadHours &&
+				left.complexity <= right.complexity;
+		boolean meaningfullyBetter = left.coverage > right.coverage + paretoEpsilonCoverage ||
+				left.actionableConfidence > right.actionableConfidence + paretoEpsilonConfidence ||
+				left.leadQ25Hours > right.leadQ25Hours + paretoEpsilonLeadHours ||
+				left.complexity < right.complexity;
+		return noWorse && meaningfullyBetter;
+	}
+
+	private void writeParetoFrontier() throws IOException {
+		List<ParetoCandidate> frontier = new ArrayList<>();
+		for(ParetoCandidate candidate : paretoCandidates) {
+			boolean dominated = false;
+			for(ParetoCandidate other : paretoCandidates) {
+				if(other != candidate && practicallyDominates(other, candidate)) {
+					dominated = true;
+					break;
+				}
+			}
+			if(dominated) paretoDominatedCandidates++;
+			else frontier.add(candidate);
+		}
+		for(ParetoCandidate candidate : frontier) {
+			writer.write(candidate.line);
+			writer.newLine();
+		}
+		ruleCount = frontier.size();
+		validCount = paretoCandidates.size();
 	}
 
 
@@ -661,12 +830,6 @@ public class TaSRM_V3 {
 			if(temporalConstraintIndex >= 0 &&
 					temporalProfile.confidence(temporalConstraintIndex) < temporalMinConfidence) return;
 		}
-        // increase the number of rule found
-		ruleCount++;
-		
-		// increase the number of target rule found
-		validCount++;
-		
 		// create a string buffer
 		StringBuilder buffer = new StringBuilder();
 		
@@ -708,6 +871,25 @@ public class TaSRM_V3 {
 				buffer.append(temporalProfile.confidence(i));
 			}
 		}
+		if(actionableParetoEnabled) {
+			paretoEvaluatedCandidates++;
+			ActionabilityProfile actionable = projection.actionability(
+					paretoMinLeadSeconds, temporalHorizonsSeconds[paretoHorizonIndex]);
+			buffer.append(" #AHIT: ").append(actionable.hits);
+			buffer.append(" #ACONF: ").append(actionable.denominator == 0 ? 0d :
+					((double)actionable.hits) / actionable.denominator);
+			buffer.append(" #LQ25H: ").append(actionable.leadQ25Hours);
+			if(actionable.hits < paretoMinActionableHits ||
+					actionable.denominator < paretoMinDenominator) return;
+			double coverage = ((double)actionable.denominator) / temporalIndex.timestamps.length;
+			paretoCandidates.add(new ParetoCandidate(buffer.toString(), coverage,
+					((double)actionable.hits) / actionable.denominator,
+					actionable.leadQ25Hours, itemsetI.length));
+			return;
+		}
+		// increase the number of rules found
+		ruleCount++;
+		validCount++;
 		writer.write(buffer.toString());
 		writer.newLine();
 	}
@@ -725,7 +907,15 @@ public class TaSRM_V3 {
 							Map<Integer, Occurence> occurencesI,
     						Map<Integer, Occurence> occurencesJ,
     						int xMatch, TemporalProjection projection) throws IOException {    
-    	expandCount++;
+		if(actionableParetoEnabled && projection != null) {
+			projection.materialize();
+			if(projection.size < paretoMinDenominator ||
+					projection.potentialActionableCount(paretoMinLeadSeconds) < paretoMinActionableHits) {
+				paretoFeasibilityPrunedBranches++;
+				return;
+			}
+		}
+		expandCount++;
     	
     	// The following map will be used to count the support of each item
     	// c that could potentially extend the rule.
@@ -1334,6 +1524,12 @@ itemLoop:	for(int k=0; k < endPos; k++){
 		System.out.println("Target sequential rules count: " + validCount);
 		System.out.println("Expand count: " + expandCount);
 		System.out.println("Temporal-pruned right branches: " + temporalPrunedBranches);
+		if(actionableParetoEnabled) {
+			System.out.println("Pareto-evaluated candidates: " + paretoEvaluatedCandidates);
+			System.out.println("Pareto-reliable candidates: " + paretoCandidates.size());
+			System.out.println("Pareto-dominated candidates: " + paretoDominatedCandidates);
+			System.out.println("Pareto-feasibility-pruned left branches: " + paretoFeasibilityPrunedBranches);
+		}
 		System.out.println("Total time: " + (double)(timeEnd - timeStart)/1000 + " s");
 		System.out.println("Max memory: " + MemoryLogger.getInstance().getMaxMemory() + " mb");
 		System.out.println("==========================================");

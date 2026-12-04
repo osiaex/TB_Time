@@ -1,2 +1,2 @@
 minsup,minconf,candidate_rules,sample_rules,sample_passing_6h_0.32,sample_passing_24h_0.32,sample_passing_48h_0.32,sample_passing_72h_0.32,filtered_rules,baseline_expansions,filtered_expansions,pruned_right_branches,baseline_median_seconds,filtered_median_seconds,baseline_median_memory_mb,filtered_median_memory_mb
-5,0.15,104,100,28,35,46,56,37,373.0,166.0,129.0,0.2095,0.1585,22.591365814208984,20.713836669921875
+5,0.15,104,100,28,35,46,56,37,373.0,166.0,129.0,0.2195,0.166,22.58940887451172,20.685497283935547

@@ -1,0 +1,2 @@
+baseline_rules,pareto_rules,evaluated_candidates,reliable_candidates,dominated_candidates,baseline_expansions,pareto_expansions,pruned_left_branches,baseline_median_seconds,pareto_median_seconds,baseline_median_memory_mb,pareto_median_memory_mb
+9,2,9,3,1,41.0,25.0,16,0.166,0.178,20.35688018798828,21.023651123046875
