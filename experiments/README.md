@@ -115,26 +115,30 @@ python temporal_100_rule_experiment.py
 
 逐次数据见 [temporal-100-rule-runs.csv](results/temporal-100-rule-runs.csv)，汇总见 [temporal-100-rule-summary.csv](results/temporal-100-rule-summary.csv)，固定 100 条样本见 [temporal-100-rule-sample.txt](results/temporal-100-rule-sample.txt)。
 
-### 可行动规则的帕累托先导实验
+### 可行动规则的帕累托先导实验（历史）
 
-`TaSRM_V3` 现在包含可行动帕累托模式。该模式要求固定后件，本实验固定为类目 2735466 的购买行为，但不固定前件，从两类目投影中得到 9 条可比较规则。搜索过程中直接计算覆盖率、1–24 小时可行动置信度、可行动命中的保守提前量（第 25 百分位）和前件长度，结束时只写出实用帕累托前沿。`pareto_actionability_pilot.py` 是独立 Python 校验器，共同分母、6/24/48/72 小时时间支持数、可行动指标及最终前沿均与 Java 输出完全一致。
-
-精确帕累托前沿有 6 条，但其中 3 条仅有 1–2 个可行动命中，说明原始帕累托会把小样本偶然规则推到前沿。先导实验因此增加两项保守条件：至少 5 个可行动命中，并把小于 0.1 个百分点覆盖率、1 个百分点置信度和 0.5 小时提前量的差异视为实际等价。可靠候选剩 3 条，实用前沿剩 2 条：
-
-- `加购A → 购买A`：覆盖率 4.06%，可行动置信度 3.20%，提前量 Q25 为 3.21 小时，前件长度 1。
-- `浏览A,收藏A → 购买A`：覆盖率 1.22%，可行动置信度 5.74%，提前量 Q25 为 1.37 小时，前件长度 2。
-
-这说明帕累托视角确实能把规则分成“广覆盖、早预警”和“窄覆盖、高命中”两种不可互相替代的选择；同时也说明可靠性必须进入挖掘过程，不能只对输出规则做普通 skyline 排序。
-
-搜索期包含两个安全上界：增加前件后共同时间分母不会增加；在固定后件下，当前分支中仍可能形成至少 1 小时提前量的用户数也是后代可行动命中数的上界。低于最低分母或最低命中数时，整个左扩展分支可直接剪掉。在 TB 实验中，扩展次数从 41 降至 25，剪掉 16 个分支；9 条候选中 3 条达到最低 5 次可行动命中，最终输出 2 条前沿规则。
-
-交替运行基线和帕累托模式各 8 次，计时中位数为 0.1660 秒和 0.1780 秒，堆峰值中位数为 20.36 MiB 和 21.02 MiB。当前候选集很小，维护可行动指标和前沿的成本超过了剪枝收益，因此本实验只证明搜索量下降，不宣称运行时间下降。更大搜索空间上的效率属于后续规模实验。
+最初的两类目先导实验验证了可行动窗口、最低命中约束和帕累托选择能够运行，也发现最低 5 次命中仍容易产生不稳定前沿。该实验的多目标和 ε 参数已不作为最终方法；当前版本只使用覆盖率与可行动置信度两个目标，并采用完整验证确定的最低 10 次命中。先导脚本保留用于回归检查。
 
 ```powershell
 python pareto_integrated_experiment.py
 ```
 
 逐规则指标见 [pareto-actionability-pilot.csv](results/pareto-actionability-pilot.csv)，可读汇总见 [pareto-actionability-report.md](results/pareto-actionability-report.md)，交替运行记录见 [pareto-integrated-runs.csv](results/pareto-integrated-runs.csv)，汇总见 [pareto-integrated-summary.csv](results/pareto-integrated-summary.csv)。
+
+### 可行动帕累托完整验证
+
+最终方法简化为两个帕累托目标：覆盖率和 1–24 小时可行动置信度；提前量与前件长度只作报告，前件长度限制为最多 3。最低可行动命中数经过独立测试敏感性分析后，从先导实验的 5 调整为每 10,000 人 10 次。
+
+`timed_sample.py` 使用同一随机顺序生成 10,000–20,000 人时间前缀样本，并将后 10,000 人单独保存为测试集。`actionable_pareto_full_evaluation.py` 完成独立测试、五个购买目标、36 组参数、四阶段消融和六个用户规模的交替效率实验。
+
+```powershell
+python timed_sample.py
+python actionable_pareto_full_evaluation.py
+```
+
+五个目标共产生 419 条普通候选，训练集上得到 14 条前沿规则；这些规则在独立测试集上全部继续满足最低命中要求，其中 12 条仍属于测试前沿。消融过程将规则数从 419 依次压缩为 60、29 和 14。10,000–20,000 用户实验中，安全剪枝在所有规模减少约 49%–57% 的扩展，但耗时和内存没有一致改善。
+
+完整结论见 [actionable-full-evaluation-report.md](results/actionable-full-evaluation-report.md)，原始表包括独立测试、多目标、前沿规则、参数敏感性、消融和规模运行结果。
 
 ### 市场时钟稳定性诊断
 

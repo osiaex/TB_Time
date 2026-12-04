@@ -24,10 +24,7 @@ MAX_HORIZON = 259_200
 MIN_LEAD = 3_600
 ACTION_HORIZON = 86_400
 HORIZONS = (21_600, 86_400, 172_800, 259_200)
-MIN_ACTIONABLE_HITS = 5
-EPS_COVERAGE = 0.001  # 0.1 percentage point
-EPS_CONFIDENCE = 0.01  # 1 percentage point
-EPS_LEAD_HOURS = 0.5
+MIN_ACTIONABLE_HITS = 10
 LINE = re.compile(
     r"([\d,]+) ==> ([\d,]+) #SUP: (\d+) #CONF: ([^ ]+) "
     r"#TDEN: (\d+) #TSUP: ([\d,]+) #TCONF: ([\d.,Ee-]+)"
@@ -109,37 +106,16 @@ def dominates(left, right):
     no_worse = (
         left["coverage"] >= right["coverage"]
         and left["actionable_confidence"] >= right["actionable_confidence"]
-        and left["lead_q25_hours"] >= right["lead_q25_hours"]
-        and left["complexity"] <= right["complexity"]
     )
     strictly_better = (
         left["coverage"] > right["coverage"]
         or left["actionable_confidence"] > right["actionable_confidence"]
-        or left["lead_q25_hours"] > right["lead_q25_hours"]
-        or left["complexity"] < right["complexity"]
     )
     return no_worse and strictly_better
 
 
 def practically_dominates(left, right):
-    """Epsilon dominance: ignore improvements too small to matter in practice."""
-    no_worse = (
-        left["coverage"] >= right["coverage"] - EPS_COVERAGE
-        and left["actionable_confidence"]
-        >= right["actionable_confidence"] - EPS_CONFIDENCE
-        and left["lead_q25_hours"]
-        >= right["lead_q25_hours"] - EPS_LEAD_HOURS
-        and left["complexity"] <= right["complexity"]
-    )
-    meaningfully_better = (
-        left["coverage"] > right["coverage"] + EPS_COVERAGE
-        or left["actionable_confidence"]
-        > right["actionable_confidence"] + EPS_CONFIDENCE
-        or left["lead_q25_hours"]
-        > right["lead_q25_hours"] + EPS_LEAD_HOURS
-        or left["complexity"] < right["complexity"]
-    )
-    return no_worse and meaningfully_better
+    return dominates(left, right)
 
 
 sequences = load_sequences()
@@ -256,8 +232,7 @@ rows = [
     f"- 可靠候选：{len(reliable)} 条（至少 {MIN_ACTIONABLE_HITS} 个可行动命中）",
     f"- 实用前沿：{len(practical_frontier)} 条",
     "- 行动窗口：前件完成至少 1 小时后、24 小时内购买",
-    "- 目标：最大化覆盖率、可行动置信度、有效命中的25%提前量，最小化前件长度",
-    "- 实用前沿忽略小于 0.1 个百分点覆盖率、1 个百分点置信度、0.5 小时提前量的差异",
+    "- 帕累托目标：最大化覆盖率和可行动置信度；提前量与前件长度只作报告",
     "",
     "| 规则 | 覆盖率 | 可行动置信度 | 命中数 | 提前量Q25 | 前件长度 | 原始前沿 | 实用前沿 |",
     "| --- | ---: | ---: | ---: | ---: | ---: | --- | --- |",

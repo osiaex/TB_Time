@@ -101,9 +101,6 @@ public class TaSRM_V3 {
 	private int paretoHorizonIndex = -1;
 	private int paretoMinActionableHits;
 	private int paretoMinDenominator;
-	private double paretoEpsilonCoverage;
-	private double paretoEpsilonConfidence;
-	private double paretoEpsilonLeadHours;
 	private final List<ParetoCandidate> paretoCandidates = new ArrayList<>();
 
 	/** Ordered occurrences packed as (sequence index, original itemset position). */
@@ -346,16 +343,11 @@ public class TaSRM_V3 {
 		final String line;
 		final double coverage;
 		final double actionableConfidence;
-		final double leadQ25Hours;
-		final int complexity;
 
-		ParetoCandidate(String line, double coverage, double actionableConfidence,
-				double leadQ25Hours, int complexity) {
+		ParetoCandidate(String line, double coverage, double actionableConfidence) {
 			this.line = line;
 			this.coverage = coverage;
 			this.actionableConfidence = actionableConfidence;
-			this.leadQ25Hours = leadQ25Hours;
-			this.complexity = complexity;
 		}
 	}
 
@@ -397,8 +389,7 @@ public class TaSRM_V3 {
 
 	/** Enable reliable practical-Pareto output for one fixed consequent. */
 	public void configureActionablePareto(int minimumLeadSeconds, int horizonSeconds,
-			int minimumActionableHits, int minimumDenominator, double epsilonCoverage,
-			double epsilonConfidence, double epsilonLeadHours) {
+			int minimumActionableHits, int minimumDenominator) {
 		if(temporalHorizonsSeconds == null) {
 			throw new IllegalStateException("Configure temporal horizons first");
 		}
@@ -413,9 +404,6 @@ public class TaSRM_V3 {
 		paretoHorizonIndex = index;
 		paretoMinActionableHits = minimumActionableHits;
 		paretoMinDenominator = minimumDenominator;
-		paretoEpsilonCoverage = epsilonCoverage;
-		paretoEpsilonConfidence = epsilonConfidence;
-		paretoEpsilonLeadHours = epsilonLeadHours;
 	}
 
 
@@ -778,15 +766,11 @@ public class TaSRM_V3 {
 		temporalIndex = null;
 	}
 
-	private boolean practicallyDominates(ParetoCandidate left, ParetoCandidate right) {
-		boolean noWorse = left.coverage >= right.coverage - paretoEpsilonCoverage &&
-				left.actionableConfidence >= right.actionableConfidence - paretoEpsilonConfidence &&
-				left.leadQ25Hours >= right.leadQ25Hours - paretoEpsilonLeadHours &&
-				left.complexity <= right.complexity;
-		boolean meaningfullyBetter = left.coverage > right.coverage + paretoEpsilonCoverage ||
-				left.actionableConfidence > right.actionableConfidence + paretoEpsilonConfidence ||
-				left.leadQ25Hours > right.leadQ25Hours + paretoEpsilonLeadHours ||
-				left.complexity < right.complexity;
+	private boolean paretoDominates(ParetoCandidate left, ParetoCandidate right) {
+		boolean noWorse = left.coverage >= right.coverage &&
+				left.actionableConfidence >= right.actionableConfidence;
+		boolean meaningfullyBetter = left.coverage > right.coverage ||
+				left.actionableConfidence > right.actionableConfidence;
 		return noWorse && meaningfullyBetter;
 	}
 
@@ -795,7 +779,7 @@ public class TaSRM_V3 {
 		for(ParetoCandidate candidate : paretoCandidates) {
 			boolean dominated = false;
 			for(ParetoCandidate other : paretoCandidates) {
-				if(other != candidate && practicallyDominates(other, candidate)) {
+				if(other != candidate && paretoDominates(other, candidate)) {
 					dominated = true;
 					break;
 				}
@@ -883,8 +867,7 @@ public class TaSRM_V3 {
 					actionable.denominator < paretoMinDenominator) return;
 			double coverage = ((double)actionable.denominator) / temporalIndex.timestamps.length;
 			paretoCandidates.add(new ParetoCandidate(buffer.toString(), coverage,
-					((double)actionable.hits) / actionable.denominator,
-					actionable.leadQ25Hours, itemsetI.length));
+					((double)actionable.hits) / actionable.denominator));
 			return;
 		}
 		// increase the number of rules found
@@ -1049,7 +1032,7 @@ itemLoop:	for(int k=0; k < endPos; k++){
 				}
 				
 				// recursive call to expand left side of the rule
-				if(itemsetI.length < maxAntecedentSize) {
+				if(itemsetIC.length < maxAntecedentSize) {
 					expandLeft(itemsetIC, itemsetJ, tidsIC, tidsIC_J, occurencesIC,
 							occurencesJ, newxMatch, childProjection);
 				}

@@ -1,4 +1,4 @@
-"""Create the established seed-649 10k sample with itemset timestamps."""
+"""Create seed-649 timed prefix samples and a disjoint 10k test cohort."""
 
 from pathlib import Path
 import random
@@ -10,7 +10,8 @@ import pyarrow.parquet as pq
 
 
 RAW = Path("../data/raw/user_behavior.parquet")
-OUTPUT = Path("work/timed-10000.txt")
+SIZES = (10_000, 12_000, 14_000, 16_000, 18_000, 20_000)
+TEST_START = 10_000
 START = np.datetime64("2017-11-24T16:00:00", "us").astype(np.int64)
 END = np.datetime64("2017-12-03T16:00:00", "us").astype(np.int64)
 BEHAVIORS = pa.array(["pv", "fav", "cart", "buy"])
@@ -31,7 +32,7 @@ for batch in source.iter_batches(
 
 ordered_users = np.asarray(sorted(users), dtype=np.int64)
 positions = random.Random(649).sample(range(len(ordered_users)), 20_000)
-sample_users = ordered_users[np.asarray(positions[:10_000])]
+sample_users = ordered_users[np.asarray(positions)]
 sample_order = {int(user): index for index, user in enumerate(sample_users.tolist())}
 selected = np.sort(sample_users)
 
@@ -76,9 +77,14 @@ sequences = np.split(np.arange(len(code)), boundaries)
 if len(sequences) != len(sample_users):
     raise RuntimeError(f"Expected {len(sample_users)} sequences, found {len(sequences)}")
 
-OUTPUT.parent.mkdir(exist_ok=True)
-with OUTPUT.open("w", newline="\n") as output:
-    for indices in sequences:
+Path("work").mkdir(exist_ok=True)
+outputs = {
+    size: Path(f"work/timed-{size}.txt").open("w", newline="\n")
+    for size in SIZES
+}
+test_output = Path("work/timed-test-10000.txt").open("w", newline="\n")
+try:
+    for sequence_index, indices in enumerate(sequences):
         fields = []
         previous = None
         for index in indices:
@@ -90,9 +96,18 @@ with OUTPUT.open("w", newline="\n") as output:
                 previous = current
             fields.append(str(int(code[index])))
         fields.extend(["-1", "-2"])
-        output.write(" ".join(fields) + "\n")
+        line = " ".join(fields) + "\n"
+        for size, output in outputs.items():
+            if sequence_index < size:
+                output.write(line)
+        if sequence_index >= TEST_START:
+            test_output.write(line)
+finally:
+    for output in outputs.values():
+        output.close()
+    test_output.close()
 
 print(
-    f"users={len(sample_users)} unique_events={len(code)} output={OUTPUT} "
+    f"users={len(sample_users)} unique_events={len(code)} outputs={SIZES} plus test "
     f"observation_end_seconds={(END - START) // 1_000_000}"
 )

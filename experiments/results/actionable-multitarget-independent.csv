@@ -1,0 +1,6 @@
+target_rank,category,target_item,candidate_rules,train_eligible,train_frontier,test_eligible,test_frontier,frontier_overlap,frontier_jaccard,train_front_test_valid,train_front_test_valid_rate,train_front_test_median_confidence,mining_expansions,pareto_expansions,pareto_pruned
+1,2735466,10941868,123,6,3,11,5,3,0.6,3,1.0,0.05714285714285714,86.0,37.0,47
+2,2885642,11542572,57,3,3,6,5,3,0.6,3,1.0,0.07834101382488479,55.0,21.0,28
+3,1464116,5856468,87,4,2,6,3,2,0.6666666666666666,2,1.0,0.04724935631596533,73.0,29.0,42
+4,4145813,16583256,90,9,3,5,4,2,0.4,3,1.0,0.03717472118959108,78.0,36.0,29
+5,4756105,19024424,62,7,3,6,2,2,0.6666666666666666,3,1.0,0.03474320241691843,65.0,29.0,24

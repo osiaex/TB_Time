@@ -41,7 +41,7 @@ TAIL = [
     "777600",
     "21600,86400,172800,259200",
 ]
-PARETO = ["pareto", "3600", "86400", "5", "1", "0.001", "0.01", "0.5"]
+PARETO = ["pareto", "3600", "86400", "10", "1"]
 
 
 def run(output: Path, pareto: bool) -> dict[str, float]:
@@ -68,11 +68,11 @@ def run(output: Path, pareto: bool) -> dict[str, float]:
 RESULTS.mkdir(exist_ok=True)
 baseline_stats = run(BASELINE, False)
 pareto_stats = run(INTEGRATED, True)
-assert baseline_stats["rules"] == 9
+assert baseline_stats["rules"] == 7
 assert pareto_stats["rules"] == 2
-assert pareto_stats["evaluated"] == 9
-assert pareto_stats["reliable"] == 3
-assert pareto_stats["dominated"] == 1
+assert pareto_stats["evaluated"] == 7
+assert pareto_stats["reliable"] == 2
+assert pareto_stats["dominated"] == 0
 assert pareto_stats["expansions"] < baseline_stats["expansions"]
 
 # Recompute every temporal and Pareto metric independently in Python.

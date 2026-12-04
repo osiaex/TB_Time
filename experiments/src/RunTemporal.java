@@ -18,11 +18,11 @@ public class RunTemporal {
     }
 
     public static void main(String[] args) throws Exception {
-        if (args.length != 9 && args.length != 10 && args.length != 11 && args.length != 17) {
+        if (args.length != 9 && args.length != 10 && args.length != 11 && args.length != 14) {
             throw new IllegalArgumentException(
                 "RunTemporal version input output minsup minconf X Y endSeconds horizons " +
                 "[fixed] OR [constraintHorizon minTemporalConfidence] OR " +
-                "[pareto minLead horizon minHits minDenominator epsCoverage epsConfidence epsLeadHours]"
+                "[pareto minLead horizon minHits minDenominator]"
             );
         }
         TaSRM_V3 miner = new TaSRM_V3();
@@ -37,16 +37,16 @@ public class RunTemporal {
             if (!args[9].equals("fixed")) throw new IllegalArgumentException("Expected fixed mode");
             if (right.isEmpty()) throw new IllegalArgumentException("Fixed mode requires a consequent query");
             miner.setMaxConsequentSize(right.size());
+            miner.setMaxAntecedentSize(3);
         }
-        if (args.length == 17) {
+        if (args.length == 14) {
             if (!args[9].equals("pareto")) throw new IllegalArgumentException("Expected pareto mode");
             miner.configureActionablePareto(
                 Integer.parseInt(args[10]), Integer.parseInt(args[11]),
-                Integer.parseInt(args[12]), Integer.parseInt(args[13]),
-                Double.parseDouble(args[14]), Double.parseDouble(args[15]),
-                Double.parseDouble(args[16])
+                Integer.parseInt(args[12]), Integer.parseInt(args[13])
             );
             miner.setMaxConsequentSize(right.size());
+            miner.setMaxAntecedentSize(3);
         }
         miner.runAlgorithm(
             args[1], args[2], Integer.parseInt(args[3]), Double.parseDouble(args[4]),

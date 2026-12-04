@@ -1,6 +1,6 @@
 # 时间感知 TaSRM 在淘宝用户行为数据上的实验
 
-本仓库整理了 TaSRM 在淘宝用户行为数据上的复现、增量多时间尺度规则、共同观察窗口、时间置信度过滤、安全后件剪枝，以及可靠性约束的可行动帕累托规则实验。
+本仓库整理了 TaSRM 在淘宝用户行为数据上的复现、增量多时间尺度规则、共同观察窗口、时间置信度过滤、安全后件剪枝，以及最低有效支持约束的可行动帕累托规则实验。
 
 ## TaSRM 六项基础复现
 
@@ -39,9 +39,9 @@
 
 过滤运行安全剪掉 129 个后件分支。输出规则集合与对 104 条候选规则进行事后过滤完全一致。
 
-新增的可行动帕累托模式固定预测后件，并同时最大化覆盖率、1–24 小时可行动置信度和保守提前量，最小化前件长度。最低可行动命中数用于排除小样本假前沿；实用差异阈值用于忽略没有业务意义的微小数值变化。
+最终可行动帕累托模式固定预测后件，以覆盖率和 1–24 小时可行动置信度为两个目标，要求每 10,000 名用户至少 10 次可行动命中，并限制前件最多包含 3 项。最低命中数由训练—测试敏感性实验选择，提前量只作附加报告。
 
-购买 A 实验从 9 条候选中得到 3 条可靠规则和 2 条实用前沿规则。算法内置前沿与独立 Python 重算完全一致，安全可靠性上界将左扩展次数从 41 降到 25，剪掉 16 个分支。由于候选集很小，当前中位耗时从 0.166 秒升至 0.178 秒，因此只证明搜索量下降，不宣称运行时间改善。
+固定种子抽取的前 10,000 名用户用于发现规则，后 10,000 名用户用于独立测试。五个购买目标共产生 419 条候选、29 条可行动有效规则和 14 条训练前沿；14 条规则在测试集上全部继续达到最低命中要求，其中 12 条仍属于测试前沿。10,000–20,000 用户规模实验中，安全剪枝减少约 49%–57% 的扩展，但耗时和内存没有一致改善。
 
 ## 仓库内容
 
@@ -53,6 +53,7 @@
 - `experiments/temporal_100_rule_experiment.py` 自动生成两类目时间投影并复现 100 条规则实验。
 - `experiments/pareto_integrated_experiment.py` 验证并交替测量算法内置的可行动帕累托搜索。
 - `experiments/pareto_actionability_pilot.py` 独立重算时间与帕累托指标。
+- `experiments/actionable_pareto_full_evaluation.py` 完成独立测试、五目标、参数、消融和规模实验。
 - `experiments/results/` 保存精选汇总、逐次测量、规则文本和图表。
 - `patches/timestamp-support.patch` 为上游 Sequence 与 SequenceDatabase 增加时间戳支持。
 
@@ -108,6 +109,7 @@ python pareto_integrated_experiment.py
 - [市场时钟诊断](experiments/results/market_clock_report.md)
 - [可行动帕累托报告](experiments/results/pareto-actionability-report.md)
 - [帕累托搜索汇总](experiments/results/pareto-integrated-summary.csv)
+- [可行动帕累托完整验证](experiments/results/actionable-full-evaluation-report.md)
 
 ## 上游说明
 
