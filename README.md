@@ -96,6 +96,8 @@ python check.py
 python check_temporal.py
 python temporal_100_rule_experiment.py
 python pareto_integrated_experiment.py
+python actionable_pareto_full_evaluation.py
+python plot_actionable.py
 ```
 
 ## 主要结果
@@ -110,6 +112,11 @@ python pareto_integrated_experiment.py
 - [可行动帕累托报告](experiments/results/pareto-actionability-report.md)
 - [帕累托搜索汇总](experiments/results/pareto-integrated-summary.csv)
 - [可行动帕累托完整验证](experiments/results/actionable-full-evaluation-report.md)
+- [图9：消融与规则压缩](experiments/results/fig9_actionable_ablation.png)
+- [图10：五目标独立测试](experiments/results/fig10_independent_test.png)
+- [图11：训练—测试帕累托规则移动](experiments/results/fig11_pareto_train_test.png)
+- [图12：参数敏感性](experiments/results/fig12_parameter_sensitivity.png)
+- [图13：规模效率](experiments/results/fig13_actionable_scaling.png)
 
 ## 上游说明
 

@@ -134,11 +134,20 @@ python pareto_integrated_experiment.py
 ```powershell
 python timed_sample.py
 python actionable_pareto_full_evaluation.py
+python plot_actionable.py
 ```
 
 五个目标共产生 419 条普通候选，训练集上得到 14 条前沿规则；这些规则在独立测试集上全部继续满足最低命中要求，其中 12 条仍属于测试前沿。消融过程将规则数从 419 依次压缩为 60、29 和 14。10,000–20,000 用户实验中，安全剪枝在所有规模减少约 49%–57% 的扩展，但耗时和内存没有一致改善。
 
 完整结论见 [actionable-full-evaluation-report.md](results/actionable-full-evaluation-report.md)，原始表包括独立测试、多目标、前沿规则、参数敏感性、消融和规模运行结果。
+
+定稿图同时提供 PNG 和 PDF：
+
+- [图9：消融与规则压缩](results/fig9_actionable_ablation.png)
+- [图10：五目标独立测试](results/fig10_independent_test.png)
+- [图11：训练—测试帕累托规则移动](results/fig11_pareto_train_test.png)
+- [图12：参数敏感性](results/fig12_parameter_sensitivity.png)
+- [图13：规模、扩展次数与运行时间](results/fig13_actionable_scaling.png)
 
 ### 市场时钟稳定性诊断
 
